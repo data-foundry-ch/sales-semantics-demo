@@ -1,0 +1,59 @@
+version: 2
+models:
+- name: stg_customers
+  description: Typed and standardised operational data.
+  columns:
+  - name: customer_id
+    data_tests:
+    - not_null
+    - unique
+- name: stg_products
+  description: Typed and standardised operational data.
+  columns:
+  - name: product_id
+    data_tests:
+    - not_null
+    - unique
+- name: stg_sales_reps
+  description: Typed and standardised operational data.
+  columns:
+  - name: sales_rep_id
+    data_tests:
+    - not_null
+    - unique
+- name: stg_orders
+  description: Typed and standardised operational data.
+  columns:
+  - name: order_id
+    data_tests:
+    - not_null
+    - unique
+- name: stg_order_lines
+  description: Typed and standardised operational data.
+  columns:
+  - name: order_line_id
+    data_tests:
+    - not_null
+    - unique
+- name: stg_returns
+  description: Typed and standardised operational data.
+  columns:
+  - name: return_id
+    data_tests:
+    - not_null
+    - unique
+- name: int_approved_returns
+  description: Approved returns aggregated to original order-line grain.
+  columns:
+  - name: order_line_id
+    data_tests:
+    - not_null
+    - unique
+- name: int_sales_lines
+  description: All order lines enriched with header and approved return data.
+  columns:
+  - name: order_line_id
+    data_tests:
+    - not_null
+    - unique
+

@@ -1,0 +1,9 @@
+# Optional: official Snowflake Python Connector named connection format.
+[sales_demo]
+account = "YOUR_ORG-YOUR_ACCOUNT"
+user = "YOUR_USER"
+authenticator = "externalbrowser"
+role = "YOUR_DEMO_ROLE"
+warehouse = "YOUR_WAREHOUSE"
+database = "SALES_ANALYTICS"
+schema = "SALES_DEMO"

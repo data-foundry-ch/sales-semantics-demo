@@ -1,0 +1,20 @@
+{
+  "seed_counts": {
+    "raw_customers": 100,
+    "raw_products": 24,
+    "raw_sales_reps": 12,
+    "raw_orders": 600,
+    "raw_order_lines": 1496,
+    "raw_returns": 228
+  },
+  "completed_line_count": 1224,
+  "completed_orders": 485,
+  "gross_sales": "7462628.00",
+  "total_discounts": "661620.30",
+  "total_refunds": "548353.80",
+  "net_revenue": "6252653.90",
+  "gross_profit": "2533741.28",
+  "units_sold": 7232,
+  "gross_margin": "0.4052265358874253379033181414",
+  "average_order_value": "12892.06989690721649484536082"
+}

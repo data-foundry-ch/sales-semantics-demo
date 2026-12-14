@@ -1,0 +1,112 @@
+version: 2
+
+# Semantic models and metrics are authored in ../osi/sales.json (Apache Ossie 0.1.1)
+# and projected into sales_semantics_dbt/osi/ automatically by scripts/run.py for dbt 1.12.
+# This file retains gold model documentation, data tests, and the MetricFlow time spine.
+models:
+  - name: dim_customers
+    description: Current-state (type 1) customer dimension.
+    columns:
+      - name: customer_id
+        description: Primary key for customers.
+        data_tests:
+          - not_null
+          - unique
+      - name: region
+        description: European sales region.
+      - name: country
+        description: Customer country.
+      - name: segment
+        description: B2B customer segment.
+
+  - name: dim_products
+    description: Current-state (type 1) product dimension.
+    columns:
+      - name: product_id
+        description: Primary key for products.
+        data_tests:
+          - not_null
+          - unique
+      - name: category
+        description: Product category.
+      - name: product_name
+        description: Product display name.
+
+  - name: dim_sales_reps
+    description: Current-state (type 1) sales representative dimension.
+    columns:
+      - name: sales_rep_id
+        description: Primary key for sales representatives.
+        data_tests:
+          - not_null
+          - unique
+      - name: sales_rep_name
+        description: Sales representative full name.
+      - name: team
+        description: Sales team name.
+
+  - name: dim_date
+    description: Daily calendar and MetricFlow time spine from 2024 through 2026.
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        data_tests:
+          - not_null
+          - unique
+        granularity: day
+
+  - name: fct_sales
+    description: >-
+      Completed EUR order lines, with approved returns netted against original
+      sales and attributed to original order date. All amounts EUR excluding VAT.
+    columns:
+      - name: order_line_id
+        description: Primary key for completed order lines.
+        data_tests:
+          - not_null
+          - unique
+      - name: order_id
+        description: Parent order identifier.
+        data_tests:
+          - not_null
+      - name: customer_id
+        description: Foreign key to customer dimension.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: product_id
+        description: Foreign key to product dimension.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: sales_rep_id
+        description: Foreign key to sales representative dimension.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sales_reps')
+                field: sales_rep_id
+      - name: order_date
+        description: Original order date (approved refunds are credited to this date).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: channel
+        description: Sales channel for the order.
+      - name: net_revenue_eur
+        data_tests:
+          - not_null
+      - name: gross_profit_eur
+        data_tests:
+          - not_null

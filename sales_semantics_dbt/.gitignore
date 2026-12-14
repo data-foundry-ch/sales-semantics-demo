@@ -1,0 +1,13 @@
+.venv/
+target/
+logs/
+dbt_packages/
+osi/
+__pycache__/
+.env
+connections.yaml
+profiles.local.yml
+proposals/
+.user.yml
+*.pem
+*.p8

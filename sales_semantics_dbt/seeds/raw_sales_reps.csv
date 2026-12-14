@@ -1,0 +1,13 @@
+sales_rep_id,sales_rep_name,region,team
+R001,Sales Rep 01,DACH,Commercial
+R002,Sales Rep 02,BENELUX,Enterprise
+R003,Sales Rep 03,NORDICS,Commercial
+R004,Sales Rep 04,UKI,Enterprise
+R005,Sales Rep 05,DACH,Commercial
+R006,Sales Rep 06,BENELUX,Enterprise
+R007,Sales Rep 07,NORDICS,Commercial
+R008,Sales Rep 08,UKI,Enterprise
+R009,Sales Rep 09,DACH,Commercial
+R010,Sales Rep 10,BENELUX,Enterprise
+R011,Sales Rep 11,NORDICS,Commercial
+R012,Sales Rep 12,UKI,Enterprise

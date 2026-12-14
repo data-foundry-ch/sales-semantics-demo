@@ -1,0 +1,25 @@
+name: sales_semantics
+version: '1.0.0'
+config-version: 2
+profile: sales_semantics
+require-dbt-version: [">=1.12.0", "<1.13.0"]
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target", "dbt_packages"]
+models:
+  sales_semantics:
+    silver:
+      +schema: silver
+      +materialized: view
+      +tags: [silver]
+    gold:
+      +schema: gold
+      +materialized: table
+      +tags: [gold]
+seeds:
+  sales_semantics:
+    +schema: bronze
+    +quote_columns: false
+    +tags: [bronze]

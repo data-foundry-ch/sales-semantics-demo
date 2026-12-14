@@ -1,0 +1,4 @@
+# Documented compatible dbt/Ossie pair (Snowflake guide, November 2026).
+dbt-core==1.12.6
+dbt-snowflake==1.12.5
+PyYAML>=6,<7

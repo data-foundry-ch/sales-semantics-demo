@@ -1,0 +1,194 @@
+version: 2
+seeds:
+- name: raw_customers
+  description: 'Synthetic operational extract: customers.'
+  config:
+    column_types:
+      customer_id: varchar(100)
+      customer_name: varchar(100)
+      country: varchar(100)
+      region: varchar(100)
+      segment: varchar(100)
+  columns:
+  - name: customer_id
+    data_tests:
+    - not_null
+    - unique
+  - name: customer_name
+    data_tests:
+    - not_null
+  - name: country
+    data_tests:
+    - not_null
+  - name: region
+    data_tests:
+    - not_null
+  - name: segment
+    data_tests:
+    - not_null
+- name: raw_products
+  description: 'Synthetic operational extract: products.'
+  config:
+    column_types:
+      product_id: varchar(100)
+      product_name: varchar(100)
+      category: varchar(100)
+      list_price_eur: number(18,4)
+      standard_cost_eur: number(18,4)
+  columns:
+  - name: product_id
+    data_tests:
+    - not_null
+    - unique
+  - name: product_name
+    data_tests:
+    - not_null
+  - name: category
+    data_tests:
+    - not_null
+  - name: list_price_eur
+    data_tests:
+    - not_null
+  - name: standard_cost_eur
+    data_tests:
+    - not_null
+- name: raw_sales_reps
+  description: 'Synthetic operational extract: sales reps.'
+  config:
+    column_types:
+      sales_rep_id: varchar(100)
+      sales_rep_name: varchar(100)
+      region: varchar(100)
+      team: varchar(100)
+  columns:
+  - name: sales_rep_id
+    data_tests:
+    - not_null
+    - unique
+  - name: sales_rep_name
+    data_tests:
+    - not_null
+  - name: region
+    data_tests:
+    - not_null
+  - name: team
+    data_tests:
+    - not_null
+- name: raw_orders
+  description: 'Synthetic operational extract: orders.'
+  config:
+    column_types:
+      order_id: varchar(100)
+      customer_id: varchar(100)
+      sales_rep_id: varchar(100)
+      order_date: varchar(100)
+      order_status: varchar(100)
+      channel: varchar(100)
+      currency: varchar(100)
+  columns:
+  - name: order_id
+    data_tests:
+    - not_null
+    - unique
+  - name: customer_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('raw_customers')
+          field: customer_id
+  - name: sales_rep_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('raw_sales_reps')
+          field: sales_rep_id
+  - name: order_date
+    data_tests:
+    - not_null
+  - name: order_status
+    data_tests:
+    - not_null
+  - name: channel
+    data_tests:
+    - not_null
+  - name: currency
+    data_tests:
+    - not_null
+- name: raw_order_lines
+  description: 'Synthetic operational extract: order lines.'
+  config:
+    column_types:
+      order_line_id: varchar(100)
+      order_id: varchar(100)
+      line_number: number(12,0)
+      product_id: varchar(100)
+      quantity: number(12,0)
+      unit_price_eur: number(18,4)
+      discount_pct: number(18,4)
+      unit_cost_eur: number(18,4)
+  columns:
+  - name: order_line_id
+    data_tests:
+    - not_null
+    - unique
+  - name: order_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('raw_orders')
+          field: order_id
+  - name: line_number
+    data_tests:
+    - not_null
+  - name: product_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('raw_products')
+          field: product_id
+  - name: quantity
+    data_tests:
+    - not_null
+  - name: unit_price_eur
+    data_tests:
+    - not_null
+  - name: discount_pct
+    data_tests:
+    - not_null
+  - name: unit_cost_eur
+    data_tests:
+    - not_null
+- name: raw_returns
+  description: 'Synthetic operational extract: returns.'
+  config:
+    column_types:
+      return_id: varchar(100)
+      order_line_id: varchar(100)
+      return_date: varchar(100)
+      return_quantity: number(12,0)
+      return_status: varchar(100)
+  columns:
+  - name: return_id
+    data_tests:
+    - not_null
+    - unique
+  - name: order_line_id
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('raw_order_lines')
+          field: order_line_id
+  - name: return_date
+    data_tests:
+    - not_null
+  - name: return_quantity
+    data_tests:
+    - not_null
+  - name: return_status
+    data_tests:
+    - not_null

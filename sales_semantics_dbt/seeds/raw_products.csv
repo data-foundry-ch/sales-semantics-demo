@@ -1,0 +1,25 @@
+product_id,product_name,category,list_price_eur,standard_cost_eur
+P001,Hardware Product 01,Hardware,582.00,360.84
+P002,Software Product 02,Software,554.00,265.92
+P003,Services Product 03,Services,1795.00,1292.40
+P004,Hardware Product 04,Hardware,1478.00,916.36
+P005,Software Product 05,Software,1501.00,930.62
+P006,Services Product 06,Services,1464.00,1054.08
+P007,Hardware Product 07,Hardware,237.00,113.76
+P008,Software Product 08,Software,1089.00,522.72
+P009,Services Product 09,Services,1504.00,721.92
+P010,Hardware Product 10,Hardware,1114.00,802.08
+P011,Software Product 11,Software,97.00,33.95
+P012,Services Product 12,Services,441.00,154.35
+P013,Hardware Product 13,Hardware,1264.00,442.40
+P014,Software Product 14,Software,1599.00,991.38
+P015,Services Product 15,Services,830.00,398.40
+P016,Hardware Product 16,Hardware,970.00,339.50
+P017,Software Product 17,Software,354.00,123.90
+P018,Services Product 18,Services,357.00,124.95
+P019,Hardware Product 19,Hardware,1132.00,815.04
+P020,Software Product 20,Software,1223.00,428.05
+P021,Services Product 21,Services,998.00,618.76
+P022,Hardware Product 22,Hardware,1238.00,594.24
+P023,Software Product 23,Software,847.00,525.14
+P024,Services Product 24,Services,778.00,272.30
