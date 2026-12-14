@@ -1,0 +1,135 @@
+/// Completed EUR order lines, with approved returns netted against original sales and attributed to original order date. All amounts EUR excluding VAT.
+table sales_lines
+
+	/// Gross completed sales before discounts and returns, EUR.
+	measure gross_sales = SUM('sales_lines'[gross_amount_eur])
+		formatString: #,0.00 "€"
+
+	/// Discounts on completed sales, EUR.
+	measure total_discounts = SUM('sales_lines'[discount_amount_eur])
+		formatString: #,0.00 "€"
+
+	/// Approved refunds on completed sales, EUR.
+	measure total_refunds = SUM('sales_lines'[refund_amount_eur])
+		formatString: #,0.00 "€"
+
+	/// Completed gross sales less discounts and approved refunds, EUR.
+	measure net_revenue = SUM('sales_lines'[net_revenue_eur])
+		formatString: #,0.00 "€"
+
+	/// Net revenue less cost of retained units, EUR.
+	measure gross_profit = SUM('sales_lines'[gross_profit_eur])
+		formatString: #,0.00 "€"
+
+	/// Completed units less approved returned units.
+	measure units_sold = SUM('sales_lines'[net_units])
+		formatString: #,0
+
+	/// Distinct completed orders, including fully returned orders.
+	measure completed_orders = DISTINCTCOUNT('sales_lines'[order_id])
+		formatString: #,0
+
+	/// Gross profit divided by net revenue; decimal ratio.
+	measure gross_margin = DIVIDE([gross_profit], [net_revenue])
+		formatString: 0.0%
+
+	/// Net revenue divided by distinct completed orders, EUR.
+	measure average_order_value = DIVIDE([net_revenue], [completed_orders])
+		formatString: #,0.00 "€"
+
+	/// Primary key for completed order lines.
+	column order_line_id
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: ORDER_LINE_ID
+
+	/// Parent order identifier for distinct completed order counts.
+	column order_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: ORDER_ID
+
+	/// Foreign key to customer dimension.
+	column customer_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: CUSTOMER_ID
+
+	/// Foreign key to product dimension.
+	column product_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: PRODUCT_ID
+
+	/// Foreign key to sales representative dimension.
+	column sales_rep_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: SALES_REP_ID
+
+	/// Original order date (approved refunds are credited to this date).
+	column order_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		sourceColumn: ORDER_DATE
+
+	/// Sales channel for the order.
+	column channel
+		dataType: string
+		summarizeBy: none
+		sourceColumn: CHANNEL
+
+	/// Gross completed line sales before discounts and returns, EUR.
+	column gross_amount_eur
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: GROSS_AMOUNT_EUR
+
+	/// Discount on completed sales line, EUR.
+	column discount_amount_eur
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: DISCOUNT_AMOUNT_EUR
+
+	/// Approved refund on completed sales line, EUR.
+	column refund_amount_eur
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: REFUND_AMOUNT_EUR
+
+	/// Completed gross sales less discounts and approved refunds, EUR.
+	column net_revenue_eur
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: NET_REVENUE_EUR
+
+	/// Net revenue less cost of retained units, EUR.
+	column gross_profit_eur
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: GROSS_PROFIT_EUR
+
+	/// Completed units less approved returned units.
+	column net_units
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: NET_UNITS
+
+	partition sales_lines = m
+		mode: import
+		source =
+				let
+					Source = Snowflake.Databases("xiwzugn-jz27125.snowflakecomputing.com", "COMPUTE_WH", [Role="ACCOUNTADMIN"]),
+					SALES_ANALYTICS_Database = Source{[Name="SALES_ANALYTICS",Kind="Database"]}[Data],
+					SALES_DEMO_GOLD_Schema = SALES_ANALYTICS_Database{[Name="SALES_DEMO_GOLD",Kind="Schema"]}[Data],
+					FCT_SALES_Table = SALES_DEMO_GOLD_Schema{[Name="FCT_SALES",Kind="Table"]}[Data]
+				in
+					FCT_SALES_Table

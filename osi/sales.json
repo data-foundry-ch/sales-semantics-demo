@@ -1,0 +1,525 @@
+{
+  "version": "0.1.1",
+  "dialects": [
+    "ANSI_SQL"
+  ],
+  "semantic_model": [
+    {
+      "name": "sales",
+      "description": "European B2B sales semantic model (Apache Ossie 0.1.1 contract).",
+      "datasets": [
+        {
+          "name": "sales_lines",
+          "source": "SALES_ANALYTICS.SALES_DEMO_gold.fct_sales",
+          "primary_key": [
+            "order_line_id"
+          ],
+          "description": "Completed EUR order lines, with approved returns netted against original sales and attributed to original order date. All amounts EUR excluding VAT.",
+          "fields": [
+            {
+              "name": "order_line_id",
+              "label": "Order Line",
+              "description": "Primary key for completed order lines.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "order_line_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "customer_id",
+              "label": "Customer",
+              "description": "Foreign key to customer dimension.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "customer_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "product_id",
+              "label": "Product",
+              "description": "Foreign key to product dimension.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "product_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "sales_rep_id",
+              "label": "Sales Rep",
+              "description": "Foreign key to sales representative dimension.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "sales_rep_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "order_date",
+              "label": "Order Date",
+              "description": "Original order date (approved refunds are credited to this date).",
+              "dimension": {
+                "is_time": true
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "order_date"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "channel",
+              "label": "Sales Channel",
+              "description": "Sales channel for the order.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "channel"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "order_id",
+              "label": "Order ID",
+              "description": "Parent order identifier for distinct completed order counts.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "order_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "gross_amount_eur",
+              "label": "Gross Amount (EUR)",
+              "description": "Gross completed line sales before discounts and returns, EUR.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "gross_amount_eur"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "discount_amount_eur",
+              "label": "Discount Amount (EUR)",
+              "description": "Discount on completed sales line, EUR.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "discount_amount_eur"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "refund_amount_eur",
+              "label": "Refund Amount (EUR)",
+              "description": "Approved refund on completed sales line, EUR.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "refund_amount_eur"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "net_revenue_eur",
+              "label": "Net Revenue (EUR)",
+              "description": "Completed gross sales less discounts and approved refunds, EUR.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "net_revenue_eur"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "gross_profit_eur",
+              "label": "Gross Profit (EUR)",
+              "description": "Net revenue less cost of retained units, EUR.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "gross_profit_eur"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "net_units",
+              "label": "Net Units",
+              "description": "Completed units less approved returned units.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "net_units"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "customers",
+          "source": "SALES_ANALYTICS.SALES_DEMO_gold.dim_customers",
+          "primary_key": [
+            "customer_id"
+          ],
+          "description": "Current-state (type 1) customer dimension.",
+          "fields": [
+            {
+              "name": "customer_id",
+              "label": "Customer",
+              "description": "Primary key for customers.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "customer_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "region",
+              "label": "Region",
+              "description": "European sales region.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "region"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "country",
+              "label": "Country",
+              "description": "Customer country.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "country"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "segment",
+              "label": "Segment",
+              "description": "B2B customer segment.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "segment"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "products",
+          "source": "SALES_ANALYTICS.SALES_DEMO_gold.dim_products",
+          "primary_key": [
+            "product_id"
+          ],
+          "description": "Current-state (type 1) product dimension.",
+          "fields": [
+            {
+              "name": "product_id",
+              "label": "Product",
+              "description": "Primary key for products.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "product_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "category",
+              "label": "Category",
+              "description": "Product category.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "category"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "product_name",
+              "label": "Product Name",
+              "description": "Product display name.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "product_name"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "sales_reps",
+          "source": "SALES_ANALYTICS.SALES_DEMO_gold.dim_sales_reps",
+          "primary_key": [
+            "sales_rep_id"
+          ],
+          "description": "Current-state (type 1) sales representative dimension.",
+          "fields": [
+            {
+              "name": "sales_rep_id",
+              "label": "Sales Rep",
+              "description": "Primary key for sales representatives.",
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "sales_rep_id"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "sales_rep_name",
+              "label": "Sales Rep Name",
+              "description": "Sales representative full name.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "sales_rep_name"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "team",
+              "label": "Team",
+              "description": "Sales team name.",
+              "dimension": {
+                "is_time": false
+              },
+              "expression": {
+                "dialects": [
+                  {
+                    "dialect": "ANSI_SQL",
+                    "expression": "team"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "relationships": [
+        {
+          "name": "sales_lines__customers__customer_id",
+          "from": "sales_lines",
+          "to": "customers",
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_columns": [
+            "customer_id"
+          ]
+        },
+        {
+          "name": "sales_lines__products__product_id",
+          "from": "sales_lines",
+          "to": "products",
+          "from_columns": [
+            "product_id"
+          ],
+          "to_columns": [
+            "product_id"
+          ]
+        },
+        {
+          "name": "sales_lines__sales_reps__sales_rep_id",
+          "from": "sales_lines",
+          "to": "sales_reps",
+          "from_columns": [
+            "sales_rep_id"
+          ],
+          "to_columns": [
+            "sales_rep_id"
+          ]
+        }
+      ],
+      "metrics": [
+        {
+          "name": "gross_sales",
+          "description": "Gross completed sales before discounts and returns, EUR.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "SUM(sales_lines.gross_amount_eur)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "total_discounts",
+          "description": "Discounts on completed sales, EUR.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "SUM(sales_lines.discount_amount_eur)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "total_refunds",
+          "description": "Approved refunds on completed sales, EUR.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "SUM(sales_lines.refund_amount_eur)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "net_revenue",
+          "description": "Completed gross sales less discounts and approved refunds, EUR.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "SUM(sales_lines.net_revenue_eur)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "gross_profit",
+          "description": "Net revenue less cost of retained units, EUR.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "SUM(sales_lines.gross_profit_eur)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "units_sold",
+          "description": "Completed units less approved returned units.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "SUM(sales_lines.net_units)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "completed_orders",
+          "description": "Distinct completed orders, including fully returned orders.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "COUNT(DISTINCT sales_lines.order_id)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "gross_margin",
+          "description": "Gross profit divided by net revenue; decimal ratio.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "(SUM(sales_lines.gross_profit_eur)) / (SUM(sales_lines.net_revenue_eur))"
+              }
+            ]
+          }
+        },
+        {
+          "name": "average_order_value",
+          "description": "Net revenue divided by distinct completed orders, EUR.",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "(SUM(sales_lines.net_revenue_eur)) / (COUNT(DISTINCT sales_lines.order_id))"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

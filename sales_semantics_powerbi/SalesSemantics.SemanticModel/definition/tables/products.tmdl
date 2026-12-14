@@ -1,0 +1,32 @@
+/// Current-state (type 1) product dimension.
+table products
+
+	/// Primary key for products.
+	column product_id
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: PRODUCT_ID
+
+	/// Product category.
+	column category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: CATEGORY
+
+	/// Product display name.
+	column product_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: PRODUCT_NAME
+
+	partition products = m
+		mode: import
+		source =
+				let
+					Source = Snowflake.Databases("xiwzugn-jz27125.snowflakecomputing.com", "COMPUTE_WH", [Role="ACCOUNTADMIN"]),
+					SALES_ANALYTICS_Database = Source{[Name="SALES_ANALYTICS",Kind="Database"]}[Data],
+					SALES_DEMO_GOLD_Schema = SALES_ANALYTICS_Database{[Name="SALES_DEMO_GOLD",Kind="Schema"]}[Data],
+					DIM_PRODUCTS_Table = SALES_DEMO_GOLD_Schema{[Name="DIM_PRODUCTS",Kind="Table"]}[Data]
+				in
+					DIM_PRODUCTS_Table

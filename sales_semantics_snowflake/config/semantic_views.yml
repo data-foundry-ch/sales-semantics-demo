@@ -1,0 +1,7 @@
+# Declarative mapping of Snowflake Semantic Views deployed by CI/CD.
+# Source paths are resolved relative to the monorepo root.
+semantic_views:
+  - name: SV_SALES
+    osi_document: osi/sales.json
+    schema_suffix: _GOLD
+    reconcile_fact_table: FCT_SALES

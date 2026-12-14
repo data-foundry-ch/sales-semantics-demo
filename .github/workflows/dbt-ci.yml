@@ -1,0 +1,74 @@
+name: dbt CI/CD
+
+on:
+  pull_request:
+    paths:
+      - "osi/**"
+      - "sales_semantics_dbt/**"
+      - ".github/workflows/dbt-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "osi/**"
+      - "sales_semantics_dbt/**"
+      - ".github/workflows/dbt-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dbt-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-local:
+    name: Local SQL & Ossie Contract Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run offline SQLite transformation, test & Ossie contract validation
+        working-directory: sales_semantics_dbt
+        run: python scripts/validate_local.py
+
+  build:
+    name: Build & Test dbt Models + MetricFlow in Snowflake
+    needs: validate-local
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: snowflake-dbt
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_ROLE: ${{ vars.SNOWFLAKE_ROLE || secrets.SNOWFLAKE_ROLE }}
+      SNOWFLAKE_WAREHOUSE: ${{ vars.SNOWFLAKE_WAREHOUSE || secrets.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_DATABASE: ${{ vars.SNOWFLAKE_DATABASE || 'SALES_ANALYTICS' }}
+      SNOWFLAKE_SCHEMA: ${{ vars.SNOWFLAKE_SCHEMA || 'SALES_DEMO' }}
+      SNOWFLAKE_AUTHENTICATOR: ${{ vars.SNOWFLAKE_AUTHENTICATOR || 'programmatic_access_token' }}
+      SNOWFLAKE_TOKEN: ${{ secrets.SNOWFLAKE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dbt dependencies
+        working-directory: sales_semantics_dbt
+        run: python -m pip install --upgrade pip -r requirements.txt
+
+      - name: Project repo-root osi/ contract, parse dbt project & validate MetricFlow manifest
+        working-directory: sales_semantics_dbt
+        run: |
+          python scripts/run.py dbt parse --no-partial-parse
+          python scripts/run.py mf validate
+
+      - name: Build seeds, models, and data tests in Snowflake
+        working-directory: sales_semantics_dbt
+        run: python scripts/run.py dbt build

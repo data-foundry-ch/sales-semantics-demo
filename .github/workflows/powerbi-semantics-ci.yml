@@ -1,0 +1,173 @@
+name: Power BI Semantics CI/CD
+
+on:
+  pull_request:
+    paths:
+      - "osi/**"
+      - "sales_semantics_powerbi/**"
+      - ".github/workflows/powerbi-semantics-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "osi/**"
+      - "sales_semantics_powerbi/**"
+      - ".github/workflows/powerbi-semantics-ci.yml"
+  workflow_dispatch:
+    inputs:
+      open_sync_pr:
+        description: "Open/update a PR syncing regenerated split TMDL into sales_semantics_powerbi/ when changed"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: powerbi-semantics-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-pbip:
+    name: Validate Pre-Export Bindings & PBIP/PBIR Links
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip PyYAML
+
+      - name: Validate source bindings and PBIP/PBIR structure (allows new/renamed metrics to export)
+        run: python sales_semantics_powerbi/scripts/sync_from_osi.py validate --pre-export
+
+  ossie-microsoft-export:
+    name: Export & Validate Split TMDL via apache/ossie-converters
+    needs: validate-pbip
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout official apache/ossie-converters
+        uses: actions/checkout@v4
+        with:
+          repository: apache/ossie-converters
+          path: .tools/ossie-converters
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Setup .NET 10 SDK for Microsoft TOM TMDL serialization
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install ossie-microsoft and restore Microsoft TOM assemblies
+        working-directory: .tools/ossie-converters/microsoft
+        run: |
+          uv sync --extra tom
+          uv run python scripts/restore_tom.py
+
+      - name: Export Ossie 0.1.1 -> Split TMDL (.SemanticModel) with Snowflake Import bindings
+        run: |
+          mkdir -p sales_semantics_powerbi/reports/generated
+          OSSIE_MICROSOFT_TOM_ASSEMBLIES="$GITHUB_WORKSPACE/.tools/ossie-converters/microsoft/.tom/assemblies" \
+            uv run --project .tools/ossie-converters/microsoft ossie-microsoft export \
+              -i osi/sales.json \
+              --source-bindings sales_semantics_powerbi/config/source_bindings.yml \
+              --pbip sales_semantics_powerbi/reports/generated/SalesSemantics.SemanticModel \
+              --report sales_semantics_powerbi/reports/conversion_report.json
+
+      - name: Install PyYAML for post-export TMDL coverage validation
+        run: python -m pip install --upgrade pip PyYAML
+
+      - name: Verify zero placeholder DAX measures in conversion report
+        run: |
+          python - <<'PY'
+          import json, sys
+          report = json.load(open("sales_semantics_powerbi/reports/conversion_report.json", encoding="utf8"))
+          assert report.get("completed") is True, "ossie-microsoft export did not complete"
+          placeholders = [
+              e for e in report.get("entries", [])
+              if e.get("kind") == "metric" and e.get("status") == "placeholder"
+          ]
+          print(f"Exported {len(report.get('entries', []))} entries; metric placeholders={len(placeholders)}")
+          if placeholders:
+              print("Placeholder metrics:", placeholders, file=sys.stderr)
+              sys.exit(1)
+          PY
+
+      - name: Validate generated split TMDL covers 100% of osi/sales.json
+        run: |
+          python sales_semantics_powerbi/scripts/sync_from_osi.py validate \
+            --semantic-model sales_semantics_powerbi/reports/generated/SalesSemantics.SemanticModel
+
+      - name: Upload generated split-TMDL SemanticModel & conversion report
+        uses: actions/upload-artifact@v4
+        with:
+          name: powerbi-semantic-model-tmdl
+          path: |
+            sales_semantics_powerbi/reports/generated/SalesSemantics.SemanticModel
+            sales_semantics_powerbi/reports/conversion_report.json
+
+  sync-pbip-pr:
+    name: Open Sync PR for Regenerated Power BI TMDL
+    needs: ossie-microsoft-export
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.open_sync_pr)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip PyYAML
+
+      - name: Download generated split-TMDL SemanticModel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: powerbi-semantic-model-tmdl
+          path: /tmp/powerbi-tmdl
+
+      - name: Sync generated definition/ and definition.pbism into SalesSemantics.SemanticModel
+        run: |
+          rm -rf sales_semantics_powerbi/SalesSemantics.SemanticModel/definition
+          cp -R /tmp/powerbi-tmdl/SalesSemantics.SemanticModel/definition sales_semantics_powerbi/SalesSemantics.SemanticModel/definition
+          cp /tmp/powerbi-tmdl/SalesSemantics.SemanticModel/definition.pbism sales_semantics_powerbi/SalesSemantics.SemanticModel/definition.pbism
+
+      - name: Re-validate synced PBIP project against canonical osi/sales.json
+        run: python sales_semantics_powerbi/scripts/sync_from_osi.py validate
+
+      - name: Open or update pull request if TMDL changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/sync-powerbi-from-osi
+          commit-message: "chore(powerbi): sync SalesSemantics.SemanticModel from osi/sales.json"
+          title: "Sync Power BI SemanticModel from canonical osi/sales.json"
+          body: |
+            Automated export from canonical `osi/sales.json` using official `apache/ossie-converters` (`ossie-microsoft export --pbip`).
+
+            - Zero placeholder DAX measures verified in CI
+            - Re-validated against `sales_semantics_powerbi/config/source_bindings.yml` and PBIR links
+          labels: |
+            semantics
+            powerbi
+          delete-branch: true

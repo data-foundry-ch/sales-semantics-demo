@@ -1,0 +1,299 @@
+name: Ossie Import Proposals (Reverse Sync)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "sales_semantics_powerbi/SalesSemantics.SemanticModel/**"
+      - "sales_semantics_dbt/models/**"
+  schedule:
+    # Daily drift audit at 07:00 UTC (detects live Snowsight edits to Snowflake SV_SALES plus Power BI/dbt drift).
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Which consumer(s) to import and compare against canonical osi/sales.json"
+        type: choice
+        default: all
+        options:
+          - all
+          - snowflake
+          - powerbi
+          - dbt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osi-import-proposals
+  cancel-in-progress: false
+
+jobs:
+  import-snowflake:
+    name: Import Snowflake SV_SALES -> Ossie Proposal PR
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.source == 'all' || inputs.source == 'snowflake'))
+    runs-on: ubuntu-latest
+    environment: snowflake-semantics
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_ROLE: ${{ vars.SNOWFLAKE_ROLE || secrets.SNOWFLAKE_ROLE }}
+      SNOWFLAKE_WAREHOUSE: ${{ vars.SNOWFLAKE_WAREHOUSE || secrets.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_DATABASE: ${{ vars.SNOWFLAKE_DATABASE || 'SALES_ANALYTICS' }}
+      SNOWFLAKE_SCHEMA: ${{ vars.SNOWFLAKE_SCHEMA || 'SALES_DEMO' }}
+      SNOWFLAKE_AUTHENTICATOR: ${{ vars.SNOWFLAKE_AUTHENTICATOR || 'programmatic_access_token' }}
+      SNOWFLAKE_TOKEN: ${{ secrets.SNOWFLAKE_TOKEN }}
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Snowflake dependencies
+        run: python -m pip install --upgrade pip -r sales_semantics_snowflake/requirements.txt
+
+      - name: Read Ossie YAML from live Snowflake Semantic View (SV_SALES)
+        run: python sales_semantics_snowflake/scripts/export.py --view SV_SALES --overwrite
+
+      - name: Compare Snowflake proposal against canonical osi/sales.json
+        id: compare
+        run: |
+          set +e
+          python osi/scripts/compare_proposal.py \
+            --canonical osi/sales.json \
+            --proposal sales_semantics_snowflake/proposals/sv_sales_snowflake.yaml \
+            --source-label "Snowflake Semantic View (SV_SALES)" \
+            --source-type snowflake \
+            --markdown-out sales_semantics_snowflake/proposals/drift_report.md \
+            --fail-on-drift
+          RC=$?
+          set -e
+          if [ "$RC" -eq 2 ]; then
+            echo "drift=true" >> "$GITHUB_OUTPUT"
+          elif [ "$RC" -eq 0 ]; then
+            echo "drift=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$RC"
+          fi
+
+      - name: Upload Snowflake Ossie proposal & drift report
+        uses: actions/upload-artifact@v4
+        with:
+          name: snowflake-osi-proposal
+          path: |
+            sales_semantics_snowflake/proposals/sv_sales_snowflake.yaml
+            sales_semantics_snowflake/proposals/drift_report.md
+
+      - name: Stage proposal files when drift is detected
+        if: steps.compare.outputs.drift == 'true'
+        run: |
+          mkdir -p osi/proposals
+          cp sales_semantics_snowflake/proposals/sv_sales_snowflake.yaml osi/proposals/snowflake_sv_sales.yaml
+          cp sales_semantics_snowflake/proposals/drift_report.md osi/proposals/snowflake_drift_report.md
+
+      - name: Open or update Snowflake drift proposal PR
+        if: steps.compare.outputs.drift == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: proposal/import-snowflake-osi
+          commit-message: "chore(osi): import Snowflake SV_SALES drift proposal"
+          title: "Proposal: Import semantic changes from Snowflake SV_SALES"
+          body-path: osi/proposals/snowflake_drift_report.md
+          labels: |
+            semantics
+            proposal
+            snowflake
+          delete-branch: true
+
+  import-powerbi:
+    name: Import Power BI PBIP -> Ossie Proposal PR
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.source == 'all' || inputs.source == 'powerbi'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout official apache/ossie-converters
+        uses: actions/checkout@v4
+        with:
+          repository: apache/ossie-converters
+          path: .tools/ossie-converters
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Setup .NET 10 SDK for Microsoft TOM TMDL parsing
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install PyYAML, ossie-microsoft, and Microsoft TOM assemblies
+        run: |
+          python -m pip install --upgrade pip PyYAML
+          cd .tools/ossie-converters/microsoft
+          uv sync --extra tom
+          uv run python scripts/restore_tom.py
+
+      - name: Import SalesSemantics.pbip -> Ossie proposal YAML via ossie-microsoft
+        run: |
+          mkdir -p sales_semantics_powerbi/reports
+          OSSIE_MICROSOFT_TOM_ASSEMBLIES="$GITHUB_WORKSPACE/.tools/ossie-converters/microsoft/.tom/assemblies" \
+            uv run --project .tools/ossie-converters/microsoft ossie-microsoft import \
+              -i sales_semantics_powerbi/SalesSemantics.pbip \
+              -o sales_semantics_powerbi/reports/sales_powerbi_proposal.yaml \
+              --report sales_semantics_powerbi/reports/import_report.json \
+              --translate-dax
+
+      - name: Compare Power BI proposal against canonical osi/sales.json
+        id: compare
+        run: |
+          set +e
+          python osi/scripts/compare_proposal.py \
+            --canonical osi/sales.json \
+            --proposal sales_semantics_powerbi/reports/sales_powerbi_proposal.yaml \
+            --source-label "Power BI Semantic Model (SalesSemantics.pbip)" \
+            --source-type powerbi \
+            --markdown-out sales_semantics_powerbi/reports/drift_report.md \
+            --fail-on-drift
+          RC=$?
+          set -e
+          if [ "$RC" -eq 2 ]; then
+            echo "drift=true" >> "$GITHUB_OUTPUT"
+          elif [ "$RC" -eq 0 ]; then
+            echo "drift=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$RC"
+          fi
+
+      - name: Upload Power BI Ossie proposal & drift report
+        uses: actions/upload-artifact@v4
+        with:
+          name: powerbi-osi-proposal
+          path: |
+            sales_semantics_powerbi/reports/sales_powerbi_proposal.yaml
+            sales_semantics_powerbi/reports/import_report.json
+            sales_semantics_powerbi/reports/drift_report.md
+
+      - name: Stage proposal files when drift is detected
+        if: steps.compare.outputs.drift == 'true'
+        run: |
+          mkdir -p osi/proposals
+          cp sales_semantics_powerbi/reports/sales_powerbi_proposal.yaml osi/proposals/powerbi_sales.yaml
+          cp sales_semantics_powerbi/reports/drift_report.md osi/proposals/powerbi_drift_report.md
+
+      - name: Open or update Power BI drift proposal PR
+        if: steps.compare.outputs.drift == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: proposal/import-powerbi-osi
+          commit-message: "chore(osi): import Power BI PBIP drift proposal"
+          title: "Proposal: Import semantic changes from Power BI SalesSemantics.pbip"
+          body-path: osi/proposals/powerbi_drift_report.md
+          labels: |
+            semantics
+            proposal
+            powerbi
+          delete-branch: true
+
+  import-dbt:
+    name: Import dbt Semantics -> Ossie Proposal PR
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.source == 'all' || inputs.source == 'dbt'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      # dbt parse runs offline without opening a Snowflake connection; dummy values satisfy profiles.yml.
+      SNOWFLAKE_ACCOUNT: offline-parse
+      SNOWFLAKE_USER: offline-parse
+      SNOWFLAKE_ROLE: PUBLIC
+      SNOWFLAKE_WAREHOUSE: COMPUTE_WH
+      SNOWFLAKE_DATABASE: SALES_ANALYTICS
+      SNOWFLAKE_SCHEMA: SALES_DEMO
+      SNOWFLAKE_AUTHENTICATOR: programmatic_access_token
+      SNOWFLAKE_TOKEN: offline-parse
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dbt dependencies
+        working-directory: sales_semantics_dbt
+        run: python -m pip install --upgrade pip -r requirements.txt
+
+      - name: Parse dbt project to emit target/osi_document.json
+        working-directory: sales_semantics_dbt
+        run: python scripts/run.py dbt parse --no-partial-parse
+
+      - name: Compare dbt osi_document.json against canonical osi/sales.json
+        id: compare
+        run: |
+          set +e
+          python osi/scripts/compare_proposal.py \
+            --canonical osi/sales.json \
+            --proposal sales_semantics_dbt/target/osi_document.json \
+            --source-label "dbt Core (target/osi_document.json)" \
+            --source-type dbt \
+            --markdown-out sales_semantics_dbt/proposals/drift_report.md \
+            --fail-on-drift
+          RC=$?
+          set -e
+          if [ "$RC" -eq 2 ]; then
+            echo "drift=true" >> "$GITHUB_OUTPUT"
+          elif [ "$RC" -eq 0 ]; then
+            echo "drift=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$RC"
+          fi
+
+      - name: Upload dbt Ossie proposal & drift report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-osi-proposal
+          path: |
+            sales_semantics_dbt/target/osi_document.json
+            sales_semantics_dbt/proposals/drift_report.md
+
+      - name: Stage proposal files when drift is detected
+        if: steps.compare.outputs.drift == 'true'
+        run: |
+          mkdir -p osi/proposals
+          cp sales_semantics_dbt/target/osi_document.json osi/proposals/dbt_sales.json
+          cp sales_semantics_dbt/proposals/drift_report.md osi/proposals/dbt_drift_report.md
+
+      - name: Open or update dbt drift proposal PR
+        if: steps.compare.outputs.drift == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: proposal/import-dbt-osi
+          commit-message: "chore(osi): import dbt semantic drift proposal"
+          title: "Proposal: Import semantic changes from dbt Core"
+          body-path: osi/proposals/dbt_drift_report.md
+          labels: |
+            semantics
+            proposal
+            dbt
+          delete-branch: true

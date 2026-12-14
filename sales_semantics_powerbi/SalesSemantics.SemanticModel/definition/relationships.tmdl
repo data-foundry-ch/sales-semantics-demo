@@ -1,0 +1,11 @@
+relationship sales_lines__customers__customer_id
+	fromColumn: sales_lines.customer_id
+	toColumn: customers.customer_id
+
+relationship sales_lines__products__product_id
+	fromColumn: sales_lines.product_id
+	toColumn: products.product_id
+
+relationship sales_lines__sales_reps__sales_rep_id
+	fromColumn: sales_lines.sales_rep_id
+	toColumn: sales_reps.sales_rep_id

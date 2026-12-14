@@ -1,0 +1,38 @@
+/// Current-state (type 1) customer dimension.
+table customers
+
+	/// Primary key for customers.
+	column customer_id
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: CUSTOMER_ID
+
+	/// European sales region.
+	column region
+		dataType: string
+		summarizeBy: none
+		sourceColumn: REGION
+
+	/// Customer country.
+	column country
+		dataType: string
+		summarizeBy: none
+		sourceColumn: COUNTRY
+
+	/// B2B customer segment.
+	column segment
+		dataType: string
+		summarizeBy: none
+		sourceColumn: SEGMENT
+
+	partition customers = m
+		mode: import
+		source =
+				let
+					Source = Snowflake.Databases("xiwzugn-jz27125.snowflakecomputing.com", "COMPUTE_WH", [Role="ACCOUNTADMIN"]),
+					SALES_ANALYTICS_Database = Source{[Name="SALES_ANALYTICS",Kind="Database"]}[Data],
+					SALES_DEMO_GOLD_Schema = SALES_ANALYTICS_Database{[Name="SALES_DEMO_GOLD",Kind="Schema"]}[Data],
+					DIM_CUSTOMERS_Table = SALES_DEMO_GOLD_Schema{[Name="DIM_CUSTOMERS",Kind="Table"]}[Data]
+				in
+					DIM_CUSTOMERS_Table

@@ -1,0 +1,37 @@
+# Official apache/ossie-converters (ossie-microsoft) Snowflake Import source bindings.
+# Keys match the dataset names in osi/sales.json.
+sales_lines:
+  server: xiwzugn-jz27125.snowflakecomputing.com
+  warehouse: COMPUTE_WH
+  database: SALES_ANALYTICS
+  schema: SALES_DEMO_GOLD
+  table: FCT_SALES
+  kind: table
+  role: ACCOUNTADMIN
+
+customers:
+  server: xiwzugn-jz27125.snowflakecomputing.com
+  warehouse: COMPUTE_WH
+  database: SALES_ANALYTICS
+  schema: SALES_DEMO_GOLD
+  table: DIM_CUSTOMERS
+  kind: table
+  role: ACCOUNTADMIN
+
+products:
+  server: xiwzugn-jz27125.snowflakecomputing.com
+  warehouse: COMPUTE_WH
+  database: SALES_ANALYTICS
+  schema: SALES_DEMO_GOLD
+  table: DIM_PRODUCTS
+  kind: table
+  role: ACCOUNTADMIN
+
+sales_reps:
+  server: xiwzugn-jz27125.snowflakecomputing.com
+  warehouse: COMPUTE_WH
+  database: SALES_ANALYTICS
+  schema: SALES_DEMO_GOLD
+  table: DIM_SALES_REPS
+  kind: table
+  role: ACCOUNTADMIN

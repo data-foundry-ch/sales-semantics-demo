@@ -1,0 +1,91 @@
+name: Snowflake Semantics CI/CD
+
+on:
+  pull_request:
+    paths:
+      - "osi/**"
+      - "sales_semantics_snowflake/**"
+      - ".github/workflows/snowflake-semantics-cd.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "osi/**"
+      - "sales_semantics_snowflake/**"
+      - ".github/workflows/snowflake-semantics-cd.yml"
+  workflow_run:
+    workflows: ["dbt CI/CD"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rebind_target:
+        description: "Rebind Ossie dataset db.schema sources to target SNOWFLAKE_DATABASE/SNOWFLAKE_SCHEMA"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snowflake-semantics-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate Ossie Contracts
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install validator dependency
+        run: python -m pip install --upgrade pip PyYAML
+
+      - name: Validate Snowflake semantic view config and Ossie 0.1.1 contracts
+        run: python sales_semantics_snowflake/scripts/validate.py
+
+  deploy:
+    name: Deploy & Reconcile Snowflake Semantic Views
+    needs: validate
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: snowflake-semantics
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_ROLE: ${{ vars.SNOWFLAKE_ROLE || secrets.SNOWFLAKE_ROLE }}
+      SNOWFLAKE_WAREHOUSE: ${{ vars.SNOWFLAKE_WAREHOUSE || secrets.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_DATABASE: ${{ vars.SNOWFLAKE_DATABASE || 'SALES_ANALYTICS' }}
+      SNOWFLAKE_SCHEMA: ${{ vars.SNOWFLAKE_SCHEMA || 'SALES_DEMO' }}
+      SNOWFLAKE_AUTHENTICATOR: ${{ vars.SNOWFLAKE_AUTHENTICATOR || 'programmatic_access_token' }}
+      SNOWFLAKE_TOKEN: ${{ secrets.SNOWFLAKE_TOKEN }}
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Snowflake deployment dependencies
+        run: python -m pip install --upgrade pip -r sales_semantics_snowflake/requirements.txt
+
+      - name: Deploy semantic views to Snowflake
+        run: |
+          ARGS=""
+          if [ "${{ inputs.rebind_target }}" = "true" ]; then
+            ARGS="--rebind-target"
+          fi
+          python sales_semantics_snowflake/scripts/deploy.py $ARGS
+
+      - name: Reconcile semantic views against gold fact tables
+        run: python sales_semantics_snowflake/scripts/reconcile.py

@@ -1,0 +1,32 @@
+/// Current-state (type 1) sales representative dimension.
+table sales_reps
+
+	/// Primary key for sales representatives.
+	column sales_rep_id
+		dataType: string
+		isKey
+		summarizeBy: none
+		sourceColumn: SALES_REP_ID
+
+	/// Sales representative full name.
+	column sales_rep_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: SALES_REP_NAME
+
+	/// Sales team name.
+	column team
+		dataType: string
+		summarizeBy: none
+		sourceColumn: TEAM
+
+	partition sales_reps = m
+		mode: import
+		source =
+				let
+					Source = Snowflake.Databases("xiwzugn-jz27125.snowflakecomputing.com", "COMPUTE_WH", [Role="ACCOUNTADMIN"]),
+					SALES_ANALYTICS_Database = Source{[Name="SALES_ANALYTICS",Kind="Database"]}[Data],
+					SALES_DEMO_GOLD_Schema = SALES_ANALYTICS_Database{[Name="SALES_DEMO_GOLD",Kind="Schema"]}[Data],
+					DIM_SALES_REPS_Table = SALES_DEMO_GOLD_Schema{[Name="DIM_SALES_REPS",Kind="Table"]}[Data]
+				in
+					DIM_SALES_REPS_Table
