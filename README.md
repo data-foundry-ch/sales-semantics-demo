@@ -1,5 +1,7 @@
 # Sales Semantics Demo — Apache Ossie Canonical Semantic Layer
 
+> **Experimental / Work in Progress:** This repository is an early, experimental proof of concept built to explore Apache Ossie interoperability across dbt, Snowflake, and Power BI. Expect rough edges and evolving conventions — fork it and plug in your own Snowflake and Power BI environments to try it out.
+
 A monorepo demonstrating **Apache Ossie (OSI `0.1.1`)** as a single Git-managed semantic contract that feeds **dbt / MetricFlow**, **Snowflake Semantic Views**, and **Power BI Semantic Models (`.pbip`)** through automated, bidirectional CI/CD and converters.
 
 ```mermaid
