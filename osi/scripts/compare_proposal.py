@@ -33,19 +33,24 @@ def _norm_ident(name: str) -> str:
     return name.strip().lower()
 
 
-def _norm_expr(expr: str) -> str:
+def _norm_expr(expr: str, *, source_type: str = "generic") -> str:
     # Collapse whitespace, normalize spacing around punctuation/operators, lowercase.
     text = re.sub(r"\s+", " ", expr.strip()).lower()
     text = re.sub(r"\s*([(),/+\-*])\s*", r"\1", text)
+    if source_type == "dbt":
+        # dbt 1.12's msi_to_osi double-wraps fallback filtered aggregations like sum(sum(case when ...)).
+        text = re.sub(r"^(sum|avg|min|max|count)\(\1\((.*)\)\)$", r"\1(\2)", text)
     # Strip redundant single-call wrapping parens such as (sum(x))/(count(distinct y)) -> sum(x)/count(distinct y)
-    text = re.sub(r"\(([a-z_][a-z0-9_]*\([^()]*\))\)", r"\1", text)
+    text = re.sub(r"(?<![a-z0-9_])\(([a-z_][a-z0-9_]*\([^()]*\))\)", r"\1", text)
     return text
 
 
-def _primary_sql_expr(item: dict[str, Any]) -> tuple[str, str]:
-    """Return (dialect, expression) preferring ANSI_SQL / OSSIE_SQL_2026 / SNOWFLAKE, else first dialect."""
+def _primary_expr(
+    item: dict[str, Any],
+    preferred: tuple[str, ...] = ("ANSI_SQL", "OSSIE_SQL_2026", "SNOWFLAKE", "DAX"),
+) -> tuple[str, str]:
+    """Return (dialect, expression) according to the requested dialect preference order."""
     dialects = (item.get("expression") or {}).get("dialects") or []
-    preferred = ("ANSI_SQL", "OSSIE_SQL_2026", "SNOWFLAKE", "DAX")
     for pref in preferred:
         for entry in dialects:
             if str(entry.get("dialect", "")).upper() == pref and entry.get("expression"):
@@ -54,6 +59,37 @@ def _primary_sql_expr(item: dict[str, Any]) -> tuple[str, str]:
         first = dialects[0]
         return str(first.get("dialect", "UNKNOWN")), str(first.get("expression", ""))
     return "NONE", ""
+
+
+def _dialect_map(item: dict[str, Any]) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for entry in (item.get("expression") or {}).get("dialects") or []:
+        name = str(entry.get("dialect", "")).upper()
+        if name and entry.get("expression"):
+            result[name] = str(entry["expression"])
+    return result
+
+
+def _metric_pair_for_source(
+    c_item: dict[str, Any],
+    p_item: dict[str, Any],
+    source_type: str,
+) -> tuple[tuple[str, str], tuple[str, str]]:
+    """Select comparable (dialect, expression) pairs from canonical vs proposal for the given consumer."""
+    if source_type == "snowflake":
+        pref = ("SNOWFLAKE", "ANSI_SQL", "OSSIE_SQL_2026")
+        return _primary_expr(c_item, pref), _primary_expr(p_item, pref)
+    if source_type == "dbt":
+        pref = ("ANSI_SQL", "SNOWFLAKE", "OSSIE_SQL_2026")
+        return _primary_expr(c_item, pref), _primary_expr(p_item, pref)
+    if source_type == "powerbi":
+        c_map = _dialect_map(c_item)
+        p_map = _dialect_map(p_item)
+        if "DAX" in c_map and "DAX" in p_map:
+            return ("DAX", c_map["DAX"]), ("DAX", p_map["DAX"])
+        pref = ("ANSI_SQL", "OSSIE_SQL_2026", "SNOWFLAKE", "DAX")
+        return _primary_expr(c_item, pref), _primary_expr(p_item, pref)
+    return _primary_expr(c_item), _primary_expr(p_item)
 
 
 def _rel_signature(rel: dict[str, Any]) -> tuple[str, str, tuple[str, ...], tuple[str, ...]]:
@@ -130,16 +166,16 @@ def compare(
         p_metrics = {k: v for k, v in p_metrics.items() if k not in synthetic}
 
     for m_key in sorted(set(p_metrics) - set(c_metrics)):
-        dialect, expr = _primary_sql_expr(p_metrics[m_key])
+        dialect, expr = _primary_expr(p_metrics[m_key])
         findings.append(f"- **Metric added:** `{m_key}` (`{dialect}`: `{expr}`)")
     for m_key in sorted(set(c_metrics) - set(p_metrics)):
         findings.append(f"- **Metric missing:** `{m_key}`")
 
     for m_key in sorted(set(c_metrics) & set(p_metrics)):
-        c_dialect, c_expr = _primary_sql_expr(c_metrics[m_key])
-        p_dialect, p_expr = _primary_sql_expr(p_metrics[m_key])
-        if _norm_expr(c_expr) != _norm_expr(p_expr):
-            # Ignore purely dialect-only differences when consumer only emitted DAX without SQL translation
+        (c_dialect, c_expr), (p_dialect, p_expr) = _metric_pair_for_source(
+            c_metrics[m_key], p_metrics[m_key], source_type
+        )
+        if _norm_expr(c_expr, source_type=source_type) != _norm_expr(p_expr, source_type=source_type):
             findings.append(
                 f"- **Metric expression differs on `{m_key}`:** "
                 f"canonical (`{c_dialect}`: `{c_expr}`) vs proposal (`{p_dialect}`: `{p_expr}`)"

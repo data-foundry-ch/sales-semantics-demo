@@ -79,32 +79,42 @@ jobs:
           uv sync --extra tom
           uv run python scripts/restore_tom.py
 
+      - name: Install PyYAML for multi-dialect projection and TMDL validation
+        run: python -m pip install --upgrade pip PyYAML
+
       - name: Export Ossie 0.1.1 -> Split TMDL (.SemanticModel) with Snowflake Import bindings
         run: |
           mkdir -p sales_semantics_powerbi/reports/generated
+          python sales_semantics_powerbi/scripts/sync_from_osi.py prepare-export \
+            --output sales_semantics_powerbi/reports/osi_powerbi_export.json
           OSSIE_MICROSOFT_TOM_ASSEMBLIES="$GITHUB_WORKSPACE/.tools/ossie-converters/microsoft/.tom/assemblies" \
             uv run --project .tools/ossie-converters/microsoft ossie-microsoft export \
-              -i osi/sales.json \
+              -i sales_semantics_powerbi/reports/osi_powerbi_export.json \
               --source-bindings sales_semantics_powerbi/config/source_bindings.yml \
               --pbip sales_semantics_powerbi/reports/generated/SalesSemantics.SemanticModel \
               --report sales_semantics_powerbi/reports/conversion_report.json
+          python sales_semantics_powerbi/scripts/sync_from_osi.py apply-dax-overrides \
+            --semantic-model sales_semantics_powerbi/reports/generated/SalesSemantics.SemanticModel \
+            --report sales_semantics_powerbi/reports/conversion_report.json
 
-      - name: Install PyYAML for post-export TMDL coverage validation
-        run: python -m pip install --upgrade pip PyYAML
-
-      - name: Verify zero placeholder DAX measures in conversion report
+      - name: Verify zero unresolved placeholder DAX measures in conversion report
         run: |
           python - <<'PY'
           import json, sys
           report = json.load(open("sales_semantics_powerbi/reports/conversion_report.json", encoding="utf8"))
           assert report.get("completed") is True, "ossie-microsoft export did not complete"
+          entries = report.get("entries", [])
+          overrides = [e for e in entries if e.get("kind") == "metric" and e.get("status") == "override_dax"]
           placeholders = [
-              e for e in report.get("entries", [])
+              e for e in entries
               if e.get("kind") == "metric" and e.get("status") == "placeholder"
           ]
-          print(f"Exported {len(report.get('entries', []))} entries; metric placeholders={len(placeholders)}")
+          print(
+              f"Exported {len(entries)} entries; dax_overrides={len(overrides)}, "
+              f"unresolved_placeholders={len(placeholders)}"
+          )
           if placeholders:
-              print("Placeholder metrics:", placeholders, file=sys.stderr)
+              print("Unresolved placeholder metrics (add a DAX override in osi/sales.json):", placeholders, file=sys.stderr)
               sys.exit(1)
           PY
 

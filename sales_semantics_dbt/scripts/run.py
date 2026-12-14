@@ -1,5 +1,6 @@
 """Local dbt and MetricFlow wrapper (Snowflake Semantic View CI/CD lives in ../sales_semantics_snowflake)."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -18,9 +19,17 @@ OPTIONAL_FIELDS = ('token',)
 
 
 def sync_osi_from_repo_root() -> None:
-    """Project canonical repo-root osi/ contracts into sales_semantics_dbt/osi/ for dbt 1.12 auto-discovery."""
+    """Project canonical repo-root osi/ contracts into sales_semantics_dbt/osi/ for dbt 1.12 auto-discovery.
+
+    Filters multi-dialect overrides (e.g. DAX) down to dbt 1.12's supported Ossie 0.1.1 dialects.
+    """
     if not CANONICAL_OSI_DIR.is_dir():
         return
+    osi_scripts = CANONICAL_OSI_DIR / 'scripts'
+    if osi_scripts.is_dir() and str(osi_scripts) not in sys.path:
+        sys.path.insert(0, str(osi_scripts))
+    from dialect_projection import project_for_consumer
+
     sources = {
         p.name: p
         for p in CANONICAL_OSI_DIR.iterdir()
@@ -31,7 +40,9 @@ def sync_osi_from_repo_root() -> None:
     PROJECTED_OSI_DIR.mkdir(exist_ok=True)
     for name, src in sources.items():
         dst = PROJECTED_OSI_DIR / name
-        data = src.read_bytes()
+        raw_doc = yaml.safe_load(src.read_text(encoding='utf8'))
+        projected = project_for_consumer(raw_doc, 'dbt')
+        data = (json.dumps(projected, indent=2, ensure_ascii=False) + '\n').encode('utf8')
         if not dst.exists() or dst.read_bytes() != data:
             dst.write_bytes(data)
     for existing in PROJECTED_OSI_DIR.iterdir():

@@ -18,6 +18,11 @@ from snowflake_conn import (
     target_schema_for,
 )
 
+OSI_SCRIPTS = REPO_ROOT / "osi" / "scripts"
+if OSI_SCRIPTS.is_dir() and str(OSI_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(OSI_SCRIPTS))
+from dialect_projection import project_for_consumer
+
 
 def _prepare_payload(
     document: dict,
@@ -29,6 +34,7 @@ def _prepare_payload(
         raise SystemExit(
             f"{view_name}: Snowflake semantic view deployment requires Ossie 0.1.1."
         )
+    document = project_for_consumer(document, "snowflake")
     models = document.get("semantic_model")
     if not isinstance(models, list) or len(models) != 1:
         raise SystemExit(f"{view_name}: expected a single semantic_model entry.")

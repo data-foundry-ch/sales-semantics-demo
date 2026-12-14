@@ -22,7 +22,8 @@ flowchart TB
 
 | Path | Role |
 |---|---|
-| `osi/sales.json` | **Canonical Apache Ossie `0.1.1` contract** — 4 datasets (`sales_lines`, `customers`, `products`, `sales_reps`), 3 relationships, and 9 business metrics. |
+| `osi/sales.json` | **Canonical Apache Ossie `0.1.1` contract** — 4 datasets (`sales_lines`, `customers`, `products`, `sales_reps`), 3 relationships, and 10 business metrics (including multi-dialect overrides: `ANSI_SQL`, `SNOWFLAKE`, and `DAX`). |
+| `osi/scripts/dialect_projection.py` | Multi-dialect projection layer filtering `osi/sales.json` per consumer (`dbt`, `snowflake`, `powerbi_export`) and extracting explicit `DAX` overrides for Power BI TMDL. |
 | `osi/scripts/compare_proposal.py` | Drift detector comparing consumer exports (Snowflake, Power BI, dbt) against `osi/sales.json` and generating Markdown PR reports. |
 | `sales_semantics_dbt/` | **dbt Core `1.12` + MetricFlow** bronze/silver/gold warehouse pipeline (`FCT_SALES`, `DIM_*`). Automatically projects `../osi/sales.json` into gitignored `sales_semantics_dbt/osi/` for native dbt 1.12 auto-discovery. |
 | `sales_semantics_snowflake/` | **Snowflake Semantic Views** CD package deploying `SALES_ANALYTICS.SALES_DEMO_GOLD.SV_SALES` via `SYSTEM$CREATE_SEMANTIC_VIEW_FROM_OSSIE_YAML`, dynamically reconciling all Ossie metrics against gold tables, and exporting live YAML for drift checks. |
@@ -53,7 +54,7 @@ flowchart TB
 
 - **Grain:** Completed European B2B EUR sales order lines (`FCT_SALES`), with approved returns netted against original sales and attributed to `order_date`.
 - **Datasets & Relationships:** `sales_lines` → `customers` (`customer_id`), `products` (`product_id`), `sales_reps` (`sales_rep_id`).
-- **9 Metrics:** `gross_sales`, `total_discounts`, `total_refunds`, `net_revenue`, `gross_profit`, `units_sold`, `completed_orders`, `gross_margin`, `average_order_value`.
+- **10 Metrics:** `gross_sales`, `total_discounts`, `total_refunds`, `net_revenue`, `gross_profit`, `units_sold`, `completed_orders`, `gross_margin` (`ANSI_SQL` + `DAX`), `average_order_value` (`ANSI_SQL` + `DAX`), and `direct_net_revenue` (multi-dialect filtered metric: `ANSI_SQL` `CASE WHEN`, `SNOWFLAKE` `IFF`, and `DAX` `CALCULATE`).
 
 ## Local Quickstart
 

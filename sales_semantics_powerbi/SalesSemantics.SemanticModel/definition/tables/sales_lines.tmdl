@@ -37,6 +37,10 @@ table sales_lines
 	measure average_order_value = DIVIDE([net_revenue], [completed_orders])
 		formatString: #,0.00 "€"
 
+	/// Net revenue from the DIRECT sales channel only, EUR (multi-dialect filtered metric).
+	measure direct_net_revenue = CALCULATE([net_revenue], 'sales_lines'[channel] = "DIRECT")
+		formatString: #,0.00 "€"
+
 	/// Primary key for completed order lines.
 	column order_line_id
 		dataType: string

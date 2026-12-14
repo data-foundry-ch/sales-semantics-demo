@@ -25,6 +25,11 @@ DEFAULT_SEMANTIC_MODEL = PACKAGE_ROOT / "SalesSemantics.SemanticModel"
 DEFAULT_PBIP = PACKAGE_ROOT / "SalesSemantics.pbip"
 DEFAULT_REPORT_DIR = PACKAGE_ROOT / "reports"
 
+OSI_SCRIPTS = REPO_ROOT / "osi" / "scripts"
+if OSI_SCRIPTS.is_dir() and str(OSI_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(OSI_SCRIPTS))
+from dialect_projection import extract_dax_overrides, project_for_consumer
+
 
 def _find_ossie_microsoft(converter_dir: Path | None) -> list[str]:
     """Locate `ossie-microsoft` on PATH or inside a local apache/ossie-converters checkout."""
@@ -154,16 +159,111 @@ def cmd_validate(
     return 0
 
 
+def _write_sql_projection(osi_path: Path, output_path: Path) -> Path:
+    raw_doc = yaml.safe_load(osi_path.read_text(encoding="utf8")) or {}
+    projected = project_for_consumer(raw_doc, "powerbi_export")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(projected, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+    return output_path
+
+
+def _replace_measure_in_tmdl(text: str, measure_name: str, dax_expr: str) -> tuple[str, bool]:
+    """Replace a measure's DAX expression in a .tmdl table file while preserving its metadata lines."""
+    lines = text.splitlines(keepends=True)
+    header_re = re.compile(rf"^(\s*)measure\s+'?{re.escape(measure_name)}'?\s*=(.*)$")
+    for idx, line in enumerate(lines):
+        match = header_re.match(line.rstrip("\r\n"))
+        if not match:
+            continue
+        indent = match.group(1)
+        rhs = match.group(2).strip()
+        newline = "\r\n" if line.endswith("\r\n") else "\n"
+        end_idx = idx + 1
+
+        if rhs.startswith("```"):
+            # Fenced multi-line DAX block ending at closing ```
+            while end_idx < len(lines):
+                if lines[end_idx].strip() == "```":
+                    end_idx += 1
+                    break
+                end_idx += 1
+        elif rhs == "":
+            # Indented multi-line DAX block before measure property lines (e.g. formatString:, lineageTag:)
+            prop_re = re.compile(r"^\s+[A-Za-z_][A-Za-z0-9_]*\s*:")
+            while end_idx < len(lines):
+                cur = lines[end_idx]
+                if cur.strip() == "" or prop_re.match(cur):
+                    break
+                if len(cur) - len(cur.lstrip("\t ")) <= len(indent):
+                    break
+                end_idx += 1
+
+        replacement = f"{indent}measure {measure_name} = {dax_expr}{newline}"
+        new_lines = lines[:idx] + [replacement] + lines[end_idx:]
+        return "".join(new_lines), True
+    return text, False
+
+
+def apply_dax_overrides(
+    osi_path: Path,
+    sm_dir: Path,
+    report_path: Path | None = None,
+) -> int:
+    """Apply explicit `DAX` dialect overrides from `osi/sales.json` onto exported split TMDL tables."""
+    raw_doc = yaml.safe_load(osi_path.read_text(encoding="utf8")) or {}
+    overrides = extract_dax_overrides(raw_doc)
+    if not overrides:
+        print(f"[OK] No explicit DAX overrides declared in {osi_path.name}.")
+        return 0
+
+    tables_dir = sm_dir / "definition" / "tables"
+    if not tables_dir.is_dir():
+        raise SystemExit(f"TMDL tables directory not found: {tables_dir}")
+
+    applied: set[str] = set()
+    for tmdl_file in sorted(tables_dir.glob("*.tmdl")):
+        text = tmdl_file.read_text(encoding="utf8")
+        changed = False
+        for metric_name, dax_expr in overrides.items():
+            if metric_name in applied:
+                continue
+            updated, replaced = _replace_measure_in_tmdl(text, metric_name, dax_expr)
+            if replaced:
+                text = updated
+                changed = True
+                applied.add(metric_name)
+                print(f"[DAX OVERRIDE] {tmdl_file.name}: {metric_name} = {dax_expr}")
+        if changed:
+            tmdl_file.write_text(text, encoding="utf8")
+
+    missing = sorted(set(overrides) - applied)
+    if missing:
+        print(f"[ERROR] DAX overrides not matched in {tables_dir}: {missing}", file=sys.stderr)
+        return 1
+
+    if report_path and report_path.exists():
+        report = json.loads(report_path.read_text(encoding="utf8"))
+        for entry in report.get("entries") or []:
+            if entry.get("kind") == "metric" and entry.get("name") in applied:
+                entry["status"] = "override_dax"
+                entry["dax_override"] = overrides[entry["name"]]
+        report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+
+    print(f"[OK] Applied {len(applied)} explicit DAX override(s) from {osi_path.name} into {sm_dir}.")
+    return 0
+
+
 def cmd_export(args: argparse.Namespace) -> int:
     cmd = _find_ossie_microsoft(args.converter_dir)
     args.report.parent.mkdir(parents=True, exist_ok=True)
+    projected_osi = _write_sql_projection(args.osi, DEFAULT_REPORT_DIR / "osi_powerbi_export.json")
     cmd.extend(["export"])
     if args.strict:
         cmd.append("--strict")
     cmd.extend(
         [
             "-i",
-            str(args.osi),
+            str(projected_osi),
             "--source-bindings",
             str(args.bindings),
             "--report",
@@ -180,14 +280,20 @@ def cmd_export(args: argparse.Namespace) -> int:
 
     print("Running:", " ".join(cmd))
     proc = subprocess.run(cmd, check=False)
+    if proc.returncode == 0 and not args.bim:
+        rc = apply_dax_overrides(args.osi, args.output or DEFAULT_SEMANTIC_MODEL, args.report)
+        if rc != 0:
+            return rc
     if args.report.exists():
         report = json.loads(args.report.read_text(encoding="utf8"))
         warnings = report.get("warnings") or []
         entries = report.get("entries") or []
         placeholders = [e for e in entries if e.get("status") == "placeholder"]
+        overrides = [e for e in entries if e.get("status") == "override_dax"]
         print(
             f"Conversion report ({args.report}): completed={report.get('completed')}, "
-            f"entries={len(entries)}, placeholders={len(placeholders)}, warnings={len(warnings)}"
+            f"entries={len(entries)}, dax_overrides={len(overrides)}, "
+            f"placeholders={len(placeholders)}, warnings={len(warnings)}"
         )
     return proc.returncode
 
@@ -239,6 +345,13 @@ def main() -> int:
     exp.add_argument("--output", type=Path, default=None, help="Override output .SemanticModel folder or model.bim path")
     exp.add_argument("--report", type=Path, default=DEFAULT_REPORT_DIR / "conversion_report.json")
 
+    prep = sub.add_parser("prepare-export", help="Write SQL-dialect projected Ossie JSON for ossie-microsoft export")
+    prep.add_argument("--output", type=Path, default=DEFAULT_REPORT_DIR / "osi_powerbi_export.json")
+
+    ov = sub.add_parser("apply-dax-overrides", help="Apply explicit DAX overrides from osi/sales.json onto exported split TMDL")
+    ov.add_argument("--semantic-model", type=Path, default=DEFAULT_SEMANTIC_MODEL)
+    ov.add_argument("--report", type=Path, default=None)
+
     imp = sub.add_parser("import", help="Import PBIP changes back into an Ossie proposal YAML")
     imp.add_argument("--pbip", type=Path, default=DEFAULT_PBIP)
     imp.add_argument("--output", type=Path, default=DEFAULT_REPORT_DIR / "sales_powerbi_proposal.yaml")
@@ -254,6 +367,12 @@ def main() -> int:
             DEFAULT_PBIP,
             pre_export=args.pre_export,
         )
+    if args.command == "prepare-export":
+        out = _write_sql_projection(args.osi, args.output)
+        print(out)
+        return 0
+    if args.command == "apply-dax-overrides":
+        return apply_dax_overrides(args.osi, args.semantic_model, args.report)
     if args.command == "export":
         return cmd_export(args)
     return cmd_import(args)

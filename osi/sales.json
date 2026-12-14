@@ -1,7 +1,9 @@
 {
   "version": "0.1.1",
   "dialects": [
-    "ANSI_SQL"
+    "ANSI_SQL",
+    "SNOWFLAKE",
+    "DAX"
   ],
   "semantic_model": [
     {
@@ -503,6 +505,10 @@
               {
                 "dialect": "ANSI_SQL",
                 "expression": "(SUM(sales_lines.gross_profit_eur)) / (SUM(sales_lines.net_revenue_eur))"
+              },
+              {
+                "dialect": "DAX",
+                "expression": "DIVIDE([gross_profit], [net_revenue])"
               }
             ]
           }
@@ -515,6 +521,30 @@
               {
                 "dialect": "ANSI_SQL",
                 "expression": "(SUM(sales_lines.net_revenue_eur)) / (COUNT(DISTINCT sales_lines.order_id))"
+              },
+              {
+                "dialect": "DAX",
+                "expression": "DIVIDE([net_revenue], [completed_orders])"
+              }
+            ]
+          }
+        },
+        {
+          "name": "direct_net_revenue",
+          "description": "Net revenue from the DIRECT sales channel only, EUR (multi-dialect filtered metric).",
+          "expression": {
+            "dialects": [
+              {
+                "dialect": "ANSI_SQL",
+                "expression": "SUM(CASE WHEN sales_lines.channel = 'DIRECT' THEN sales_lines.net_revenue_eur ELSE 0 END)"
+              },
+              {
+                "dialect": "SNOWFLAKE",
+                "expression": "SUM(IFF(sales_lines.channel = 'DIRECT', sales_lines.net_revenue_eur, 0))"
+              },
+              {
+                "dialect": "DAX",
+                "expression": "CALCULATE([net_revenue], 'sales_lines'[channel] = \"DIRECT\")"
               }
             ]
           }

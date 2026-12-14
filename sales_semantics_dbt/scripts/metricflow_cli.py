@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 from pathlib import Path
+import re
 from typing import Any, Optional, Sequence
 
 from metricflow.data_table.mf_table import MetricFlowDataTable
@@ -124,12 +126,41 @@ def _infer_osi_agg_time_dimensions(manifest: PydanticSemanticManifest) -> Pydant
     return manifest
 
 
+def _normalize_osi_metric_exprs(raw: dict[str, Any]) -> dict[str, Any]:
+    """Fix dbt 1.12 OSIToMSIConverter fallback on filtered aggregations like SUM(CASE WHEN sm.col ...).
+
+    When OSIToMSIConverter falls back to raw `expr` while still setting `metric_aggregation_params.agg`,
+    the outer aggregation function and `<semantic_model>.` column qualifiers remain in `expr`, causing
+    MetricFlow to render `SUM(SUM(CASE WHEN sales_lines.channel ...))`. Unwrap the redundant outer agg
+    and strip the `<semantic_model>.` prefix so MetricFlow renders valid Snowflake SQL.
+    """
+    agg_names = {"sum", "avg", "min", "max", "count"}
+    for metric in raw.get("metrics") or []:
+        tp = metric.get("type_params") or {}
+        expr = tp.get("expr")
+        agg_params = tp.get("metric_aggregation_params") or {}
+        agg = str(agg_params.get("agg") or "").lower()
+        sm_name = str(agg_params.get("semantic_model") or "")
+        if not expr or agg not in agg_names:
+            continue
+        m = re.fullmatch(rf"\s*{agg}\s*\((.*)\)\s*", str(expr), flags=re.I | re.S)
+        if not m:
+            continue
+        inner = m.group(1).strip()
+        if sm_name:
+            inner = re.sub(rf"\b{re.escape(sm_name)}\.", "", inner, flags=re.I)
+        tp["expr"] = inner
+    return raw
+
+
 def _load_manifest(manifest_path: Path) -> PydanticSemanticManifest:
     if not manifest_path.exists():
         raise SystemExit(
             f"{manifest_path} not found. Run `python scripts/run.py dbt parse --no-partial-parse` first."
         )
-    manifest = PydanticSemanticManifest.parse_raw(manifest_path.read_text(encoding="utf8"))
+    raw = json.loads(manifest_path.read_text(encoding="utf8"))
+    raw = _normalize_osi_metric_exprs(raw)
+    manifest = PydanticSemanticManifest.parse_obj(raw)
     return _infer_osi_agg_time_dimensions(manifest)
 
 
